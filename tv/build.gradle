@@ -1,0 +1,33 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.fenghuo.musictv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.fenghuo.musictv'
+        minSdk 19
+        targetSdk 22
+        versionCode 27
+        versionName '1.26'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lintOptions {
+        // 侧载 App，不上架 Google Play；targetSdk 22 让 Android 6.0+ 安装时即授权限，
+        // 无界面盒子点不了运行时权限弹窗。minSdk 19 兼容 Android 4.4。
+        checkReleaseBuilds false
+        abortOnError false
+        disable 'ExpiredTargetSdkVersion'
+    }
+}

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>盒子文件上传</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --line: #262b36;
+    --txt: #e6e9ef;
+    --dim: #9aa4b2;
+    --accent: #f0b429;
+    --ok: #3fbf6f;
+    --err: #ef5350;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 60px;
+    background: var(--bg); color: var(--txt);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--dim); font-size: 13px; margin-bottom: 20px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 6px; }
+  input[type=text] {
+    width: 100%; padding: 10px 12px; font-size: 15px;
+    background: #0d0f13; color: var(--txt);
+    border: 1px solid var(--line); border-radius: 8px; outline: none;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .row > div { flex: 1 1 220px; }
+  button {
+    padding: 10px 16px; font-size: 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #21252e; color: var(--txt);
+  }
+  button:hover:not(:disabled) { background: #2a2f3a; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #171a21; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #ffc53d; }
+  .status { font-size: 13px; margin-top: 10px; min-height: 20px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: middle; }
+  .dot.on { background: var(--ok); }
+  .dot.off { background: var(--err); }
+
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px;
+    padding: 34px 20px; text-align: center; color: var(--dim);
+    transition: .15s; cursor: pointer;
+  }
+  .drop:hover, .drop.hover { border-color: var(--accent); color: var(--txt); background: #191d24; }
+  .drop b { color: var(--txt); }
+
+  ul.queue { list-style: none; padding: 0; margin: 16px 0 0; }
+  li.item {
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 10px; background: #12151b;
+  }
+  .head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--dim); white-space: nowrap; }
+  .bar { height: 6px; background: #232833; border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
+  .line { margin-top: 6px; font-size: 12px; color: var(--dim); }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .hint { font-size: 12px; color: var(--dim); margin-top: 12px; }
+  code { background: #0d0f13; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>盒子文件上传</h1>
+  <div class="sub">直接把电脑上的文件丢进盒子的内存或 U 盘，借盒子自带的 5678 上传通道。</div>
+
+  <div class="panel">
+    <div class="row">
+      <div>
+        <label>盒子地址</label>
+        <input id="host" type="text" placeholder="192.168.43.1 或 10.0.0.116">
+      </div>
+      <div style="flex:0 0 150px">
+        <label>传到哪儿</label>
+        <select id="target" style="width:100%;padding:10px 12px;font-size:15px;background:#0d0f13;color:#e6e9ef;border:1px solid #262b36;border-radius:8px;">
+          <option value="internal">盒子内存</option>
+          <option value="usb">盒子上的 U 盘</option>
+        </select>
+      </div>
+      <div style="flex:0 0 auto">
+        <button id="test">测试连接</button>
+      </div>
+    </div>
+    <div class="status" id="conn"><span class="dot"></span>未测试</div>
+    <div class="hint">热点通常是 <code>192.168.43.1</code>，同一路由器下用盒子实际 IP；端口默认 5678，可写成 <code>ip:5678</code>。</div>
+  </div>
+
+  <div class="panel">
+    <div class="drop" id="drop">
+      把文件拖到这里，或 <b>点击选择文件</b>
+      <input id="file" type="file" multiple hidden>
+    </div>
+    <ul class="queue" id="queue"></ul>
+    <div class="hint" id="summary"></div>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="align-items:center;">
+      <div style="flex:1 1 auto;"><label style="margin:0;">盒子里现有的曲目</label></div>
+      <div style="flex:0 0 auto;"><button id="refreshLib">刷新曲库</button></div>
+    </div>
+    <ul class="queue" id="lib"><li class="item"><div class="line">点「刷新曲库」看看盒子内存和 U 盘里实际有哪些文件</div></li></ul>
+    <div class="hint">只列出音频（mp3 / m4a / aac / ogg / flac / wav / wma）；其他类型的文件也会传进去，但不会出现在曲库。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var hostInput = document.getElementById('host');
+  var targetSel = document.getElementById('target');
+  var drop = document.getElementById('drop');
+  var fileInput = document.getElementById('file');
+  var queue = document.getElementById('queue');
+  var conn = document.getElementById('conn');
+  var summary = document.getElementById('summary');
+  var testBtn = document.getElementById('test');
+  var busy = false;
+  var lib = document.getElementById('lib');
+  var refreshBtn = document.getElementById('refreshLib');
+
+  hostInput.value = localStorage.getItem('box.host') || '192.168.43.1';
+  hostInput.addEventListener('change', function () {
+    localStorage.setItem('box.host', hostInput.value.trim());
+  });
+
+  function base() {
+    var h = hostInput.value.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(h)) h = 'http://' + h;
+    var m = h.match(/^(https?:\/\/[^\/]+)(\/.*)?$/i);
+    var origin = m ? m[1] : h;
+    if (!/:\d+$/.test(origin.replace(/^https?:\/\//i, ''))) origin += ':5678';
+    return origin;
+  }
+
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  function setConn(state, text) {
+    conn.innerHTML = '';
+    var d = document.createElement('span');
+    d.className = 'dot ' + (state || '');
+    conn.appendChild(d);
+    conn.appendChild(document.createTextNode(text));
+  }
+
+  function loadLib() {
+    lib.innerHTML = '<li class="item"><div class="line">正在读取曲库…</div></li>';
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', base() + '/api/music', true);
+    xhr.timeout = 15000;
+    xhr.onload = function () {
+      var obj = null;
+      try { obj = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status !== 200 || !obj || !obj.tracks) {
+        lib.innerHTML = '<li class="item"><div class="line err">读取失败 · HTTP ' + xhr.status + '</div></li>';
+        return;
+      }
+      if (!obj.tracks.length) {
+        lib.innerHTML = '<li class="item"><div class="line">曲库是空的</div></li>';
+        return;
+      }
+      lib.innerHTML = '';
+      for (var i = 0; i < obj.tracks.length; i++) {
+        var t = obj.tracks[i];
+        var li = document.createElement('li');
+        li.className = 'item';
+        var head = document.createElement('div');
+        head.className = 'head';
+        var nm = document.createElement('span');
+        nm.className = 'name';
+        nm.textContent = t.name;
+        var meta = document.createElement('span');
+        meta.className = 'meta';
+        meta.textContent = (t.source === 'usb' ? 'U 盘' : '内存') + ' · ' + fmtSize(t.size || 0);
+        head.appendChild(nm);
+        head.appendChild(meta);
+        li.appendChild(head);
+        lib.appendChild(li);
+      }
+    };
+    xhr.onerror = function () { lib.innerHTML = '<li class="item"><div class="line err">读取失败 · 检查盒子地址</div></li>'; };
+    xhr.ontimeout = function () { lib.innerHTML = '<li class="item"><div class="line err">读取超时</div></li>'; };
+    xhr.send();
+  }
+  refreshBtn.onclick = loadLib;
+
+  testBtn.onclick = function () {
+    setConn('', '正在连接 ' + base() + ' …');
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', base() + '/api/ping', true);
+    xhr.timeout = 6000;
+    xhr.onload = function () {
+      if (xhr.status === 200) {
+        setConn('on', '已连接 · ' + base() + ' · ' + xhr.responseText.slice(0, 80));
+      } else {
+        setConn('off', '连不上 · HTTP ' + xhr.status);
+      }
+    };
+    xhr.onerror = function () { setConn('off', '连不上 · 检查地址 / 是否连上盒子热点'); };
+    xhr.ontimeout = function () { setConn('off', '连不上 · 请求超时'); };
+    xhr.send();
+  };
+
+  drop.onclick = function () { if (!busy) fileInput.click(); };
+  drop.ondragover = function (e) { e.preventDefault(); drop.classList.add('hover'); };
+  drop.ondragleave = function () { drop.classList.remove('hover'); };
+  drop.ondrop = function (e) {
+    e.preventDefault();
+    drop.classList.remove('hover');
+    if (busy) return;
+    if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files);
+  };
+  fileInput.onchange = function () {
+    if (fileInput.files.length) start(fileInput.files);
+    fileInput.value = '';
+  };
+
+  function rowFor(name, size) {
+    var li = document.createElement('li');
+    li.className = 'item';
+    li.innerHTML =
+      '<div class="head"><span class="name"></span><span class="meta">' + fmtSize(size) + '</span></div>' +
+      '<div class="bar"><i></i></div><div class="line">排队中…</div>';
+    li.querySelector('.name').textContent = name;
+    queue.appendChild(li);
+    return {
+      bar: li.querySelector('.bar > i'),
+      line: li.querySelector('.line')
+    };
+  }
+
+  function start(files) {
+    busy = true;
+    drop.style.opacity = '.5';
+    var list = Array.prototype.slice.call(files);
+    var okCount = 0, failCount = 0;
+    summary.textContent = '';
+    setConn('', '上传中，请稍候…');
+
+    (function next(i) {
+      if (i >= list.length) {
+        busy = false;
+        drop.style.opacity = '1';
+        summary.innerHTML = '完成：<span class="ok">成功 ' + okCount + '</span>' +
+          (failCount ? ' · <span class="err">失败 ' + failCount + '</span>' : '');
+        setConn(failCount ? 'off' : 'on', failCount ? '有文件上传失败' : '全部上传完成');
+        if (okCount) loadLib();
+        return;
+      }
+      var f = list[i];
+      var ui = rowFor(f.name, f.size);
+      ui.line.textContent = '上传中…';
+      uploadOne(f, function (ok, msg) {
+        if (ok) {
+          okCount++;
+          ui.bar.style.width = '100%';
+          ui.line.innerHTML = '<span class="ok">✔ ' + msg + '</span>';
+        } else {
+          failCount++;
+          ui.bar.style.background = 'var(--err)';
+          ui.line.innerHTML = '<span class="err">✗ ' + msg + '</span>';
+        }
+        next(i + 1);
+      }, ui);
+    })(0);
+  }
+
+  function uploadOne(file, done, ui) {
+    var target = targetSel.value;
+    var xhr = new XMLHttpRequest();
+    var t0 = Date.now();
+    var lastT = t0, lastLoaded = 0;
+
+    xhr.open('POST', base() + '/api/music?target=' + encodeURIComponent(target), true);
+    xhr.timeout = 600000;
+
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var pct = e.total ? (e.loaded * 100 / e.total) : 0;
+      ui.bar.style.width = pct.toFixed(1) + '%';
+      var now = Date.now();
+      var speed = '';
+      if (now - lastT > 400) {
+        var inst = (e.loaded - lastLoaded) / ((now - lastT) / 1000);
+        if (inst > 0) speed = ' · ' + (inst / 1048576).toFixed(1) + ' MB/s';
+        lastT = now; lastLoaded = e.loaded;
+      }
+      ui.line.textContent = '上传中 ' + fmtSize(e.loaded) + ' / ' + fmtSize(e.total) +
+        ' · ' + pct.toFixed(0) + '%' + speed;
+    };
+    xhr.upload.onload = function () {
+      ui.line.textContent = '已发完，等待盒子写盘…';
+    };
+
+    function finish(ok, msg) {
+      if (finish.done) return;
+      finish.done = true;
+      done(ok, msg);
+    }
+
+    xhr.onload = function () {
+      var text = xhr.responseText || '';
+      var obj = null;
+      try { obj = JSON.parse(text); } catch (e) {}
+      if (xhr.status === 200 && obj && obj.ok) {
+        var audio = /\.(mp3|m4a|aac|ogg|flac|wav|wma)$/i.test(obj.name || file.name);
+        if (audio) {
+          finish(true, '已保存到 ' + (obj.target === 'usb' ? 'U 盘' : '内存') + ' · ' + obj.name);
+        } else {
+          finish(true, '已保存到 ' + (obj.target === 'usb' ? 'U 盘' : '内存') + ' · ' + obj.name
+            + '　（非音频，曲库不显示；若是 APK，可在盒子文件管理器里打开安装）');
+        }
+      } else {
+        finish(false, '盒子返回：' + ((obj && obj.error) || ('HTTP ' + xhr.status + ' ' + text.slice(0, 120))));
+      }
+    };
+    xhr.onerror = function () { finish(false, '网络中断，检查地址 / 是否还连着盒子'); };
+    xhr.ontimeout = function () { finish(false, '超时，盒子没有响应'); };
+    xhr.onabort = function () { finish(false, '已取消'); };
+
+    var fd = new FormData();
+    fd.append('file', file, file.name);
+    xhr.send(fd);
+  }
+})();
+</script>
+</body>
+</html>

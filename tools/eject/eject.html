@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>安全弹出 U 盘</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--txt:#e6e9ef;--dim:#9aa4b2;--accent:#f0b429;--ok:#3fbf6f;--warn:#ffb020;--err:#ef5350}
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 20px 60px;background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
+  input[type=text]{width:100%;padding:10px 12px;font-size:15px;background:#0d0f13;color:var(--txt);border:1px solid var(--line);border-radius:8px;outline:none}
+  input[type=text]:focus{border-color:var(--accent)}
+  .row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .row>div{flex:1 1 220px}
+  button{padding:10px 16px;font-size:14px;border-radius:8px;cursor:pointer;border:1px solid var(--line);background:#21252e;color:var(--txt)}
+  button:hover:not(:disabled){background:#2a2f3a}
+  button:disabled{opacity:.45;cursor:default}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#171a21;font-weight:600}
+  .status{font-size:13px;margin-top:10px;min-height:20px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:middle}
+  .dot.on{background:var(--ok)}.dot.off{background:var(--err)}
+  .big{width:100%;margin-top:14px;padding:14px;font-size:16px;font-weight:600}
+  .result{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:13px;white-space:pre-wrap;display:none}
+  .result.ok{display:block;background:#12241a;border:1px solid #1e4a30;color:#8ff0b0}
+  .result.warn{display:block;background:#2a2210;border:1px solid #5a4a1e;color:#ffd479}
+  .result.err{display:block;background:#2a1518;border:1px solid #5a2026;color:#ff8a80}
+  .hint{font-size:12px;color:var(--dim);margin-top:12px}
+  code{background:#0d0f13;padding:1px 5px;border-radius:4px}
+  ol{padding-left:18px;color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>安全弹出 U 盘</h1>
+  <div class="sub">先把缓存数据刷到 U 盘，再尝试卸载挂载点。拔盘前跑一次，能大幅降低 U 盘损坏 / 变只读的概率。</div>
+
+  <div class="panel">
+    <div class="row">
+      <div>
+        <label>盒子地址</label>
+        <input id="host" type="text" placeholder="192.168.43.1 或 10.0.0.116">
+      </div>
+      <div style="flex:0 0 auto"><button id="test">测试连接</button></div>
+    </div>
+    <div class="status" id="conn"><span class="dot"></span>未测试</div>
+    <button class="primary big" id="eject">安全弹出 U 盘</button>
+    <div class="result" id="result"></div>
+  </div>
+
+  <div class="panel">
+    <label style="margin:0 0 8px">说明</label>
+    <ol>
+      <li>「刷盘 sync」总能完成：确保已写入的数据真正落到 U 盘。</li>
+      <li>「卸载 umount」需要盒子有 root；没有 root 时系统不允许普通应用卸载挂载点，此时工具会提示你：数据已落盘，但最好关机后再拔。</li>
+      <li>如果 U 盘现在已经是只读（NTFS/exFAT），先按上面步骤安全弹出，再在电脑上格式化为 FAT32。</li>
+    </ol>
+    <div class="hint">热点地址通常是 <code>192.168.43.1</code>；同一路由器下用盒子实际 IP。端口默认 5678。</div>
+  </div>
+</div>
+<script>
+(function(){
+  var hostInput=document.getElementById('host');
+  var conn=document.getElementById('conn');
+  var testBtn=document.getElementById('test');
+  var ejectBtn=document.getElementById('eject');
+  var result=document.getElementById('result');
+  hostInput.value=localStorage.getItem('box.host')||'192.168.43.1';
+  hostInput.addEventListener('change',function(){localStorage.setItem('box.host',hostInput.value.trim());});
+
+  function base(){
+    var h=hostInput.value.trim().replace(/\/+$/,'');
+    if(!/^https?:\/\//i.test(h))h='http://'+h;
+    var m=h.match(/^(https?:\/\/[^\/]+)(\/.*)?$/i);
+    var origin=m?m[1]:h;
+    if(!/:\d+$/.test(origin.replace(/^https?:\/\//i,'')))origin+=':5678';
+    return origin;
+  }
+  function setConn(state,text){
+    conn.innerHTML='';var d=document.createElement('span');d.className='dot '+(state||'');conn.appendChild(d);conn.appendChild(document.createTextNode(text));
+  }
+  function show(cls,text){result.className='result '+cls;result.textContent=text;}
+
+  testBtn.onclick=function(){
+    setConn('','正在连接 '+base()+' …');
+    var xhr=new XMLHttpRequest();xhr.open('GET',base()+'/api/ping',true);xhr.timeout=6000;
+    xhr.onload=function(){
+      if(xhr.status===200){
+        var j=null;try{j=JSON.parse(xhr.responseText);}catch(e){}
+        var ver=j&&j.name?j.name:'未知';
+        setConn('on','已连接 · '+base()+' · 电视端 v'+ver+(ver==='1.06'?'':'（旧版，请先更新）'));
+      }else{setConn('off','连不上 · HTTP '+xhr.status);}
+    };
+    xhr.onerror=function(){setConn('off','连不上 · 检查地址 / 是否连着盒子');};
+    xhr.ontimeout=function(){setConn('off','连不上 · 请求超时');};
+    xhr.send();
+  };
+
+  ejectBtn.onclick=function(){
+    ejectBtn.disabled=true;
+    show('warn','正在刷盘并尝试卸载…');
+    setConn('','处理中…');
+    var xhr=new XMLHttpRequest();
+    xhr.open('POST',base()+'/api/eject',true);
+    xhr.timeout=20000;
+    xhr.onload=function(){
+      ejectBtn.disabled=false;
+      var obj=null;try{obj=JSON.parse(xhr.responseText);}catch(e){}
+      if(xhr.status===404){
+        show('err','盒子上的电视端还是旧版本，没有「安全弹出」接口。请先把电视端 APK 更新到 v1.06 再试；也可以直接在盒子主界面点「安全弹出 U 盘」。');
+        setConn('off','电视端版本过低');return;
+      }
+      if(xhr.status!==200||!obj){show('err','盒子返回异常 · HTTP '+xhr.status+' '+xhr.responseText.slice(0,120));setConn('off','操作失败');return;}
+      if(obj.ok&&!obj.warn){show('ok','✔ '+(obj.detail||'已安全卸载，可以拔出 U 盘了'));setConn('on','已安全弹出');}
+      else if(obj.ok&&obj.warn){show('warn','⚠ '+(obj.detail||'数据已落盘，但未能卸载，建议关机后再拔'));setConn('on','已刷盘(未卸载)');}
+      else{show('err','✘ '+(obj.error||'操作失败'));setConn('off','操作失败');}
+    };
+    xhr.onerror=function(){ejectBtn.disabled=false;show('err','网络中断，检查地址 / 是否还连着盒子');setConn('off','网络中断');};
+    xhr.ontimeout=function(){ejectBtn.disabled=false;show('err','超时，盒子没有响应');setConn('off','超时');};
+    xhr.send();
+  };
+})();
+</script>
+</body>
+</html>
