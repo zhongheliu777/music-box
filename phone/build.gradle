@@ -1,0 +1,33 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.fenghuo.musicremote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.fenghuo.musicremote'
+        minSdk 19
+        targetSdk 22
+        versionCode 27
+        versionName '1.26'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lintOptions {
+        // 侧载 App，不上架 Google Play；targetSdk 22 安装时即授权限（无界面盒子点不了弹窗），
+        // 不需要 Google Play 的 targetSdk 33 要求，跳过这条致命检查。
+        checkReleaseBuilds false
+        abortOnError false
+        disable 'ExpiredTargetSdkVersion'
+    }
+}
